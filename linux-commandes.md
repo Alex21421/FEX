@@ -27,7 +27,7 @@
 **Réseau** : [curl](#curl) · [dig](#dig) · [hostnamectl](#hostnamectl) · [ip](#ip) · [nc](#nc) · [nmcli](#nmcli) · [nslookup](#nslookup) · [ping](#ping) · [ss](#ss) · [traceroute](#traceroute) · [wget](#wget)  
 **Accès à distance et transfert** : [rsync](#rsync) · [scp](#scp) · [ssh](#ssh) · [ssh-copy-id](#ssh-copy-id) · [ssh-keygen](#ssh-keygen)  
 **Processus et ressources** : [free](#free) · [htop](#htop) · [kill](#kill) · [lsof](#lsof) · [nohup](#nohup) · [pkill](#pkill) · [ps](#ps) · [top](#top) · [uptime](#uptime)  
-**Services, logs et système** : [crontab](#crontab) · [dmesg](#dmesg) · [journalctl](#journalctl) · [reboot](#reboot) · [shutdown](#shutdown) · [systemctl](#systemctl) · [timedatectl](#timedatectl) · [uname](#uname)  
+**Services, logs, démarrage et système** : [crontab](#crontab) · [dmesg](#dmesg) · [grub](#grub) · [journalctl](#journalctl) · [reboot](#reboot) · [shutdown](#shutdown) · [systemctl](#systemctl) · [timedatectl](#timedatectl) · [uname](#uname)  
 **Sécurité et pare-feu** : [firewall-cmd](#firewall-cmd) · [ufw](#ufw)  
 **Aide** : [man](#man)  
 
@@ -603,6 +603,41 @@ sudo groupmod -g 1600 devs
 - `-g 1600` : change le numéro (GID) du groupe.
 - Pour ajouter quelqu'un dans un groupe, c'est `usermod -aG` (ou `gpasswd -a alex devs`).
 - Pour retirer quelqu'un d'un groupe : `sudo gpasswd -d alex devs`.
+
+---
+
+## grub
+
+GRUB est le programme qui démarre Linux : c'est lui qui affiche le menu au démarrage et qui lance le système.
+
+**Le fichier à modifier : `/etc/default/grub`**
+
+```bash
+sudo nano /etc/default/grub
+```
+```
+GRUB_TIMEOUT=5
+GRUB_DEFAULT=0
+GRUB_CMDLINE_LINUX="quiet"
+```
+- `GRUB_TIMEOUT=5` : le menu reste affiché 5 secondes (`0` : démarre tout de suite, `-1` : attend sans fin).
+- `GRUB_DEFAULT=0` : système lancé par défaut (`0` = la 1re ligne du menu). `saved` : reprend le dernier choix (avec `GRUB_SAVEDEFAULT=true`).
+- `GRUB_CMDLINE_LINUX="..."` : options données au noyau Linux à chaque démarrage (`quiet` : moins de messages).
+- `GRUB_TIMEOUT_STYLE=menu` : force l'affichage du menu (`hidden` : le cache).
+- **Ne jamais modifier `/boot/grub/grub.cfg` à la main** : il est régénéré par les commandes ci-dessous.
+
+**Appliquer les changements** (obligatoire après chaque modification)
+
+| Action | Debian / Ubuntu | Red Hat / Rocky / Alma |
+|---|---|---|
+| Régénérer la config | `sudo update-grub` | `sudo grub2-mkconfig -o /boot/grub2/grub.cfg` |
+| Même chose (forme longue) | `sudo grub-mkconfig -o /boot/grub/grub.cfg` | ‑ |
+| Réinstaller GRUB sur un disque | `sudo grub-install /dev/sda` | `sudo grub2-install /dev/sda` |
+
+- `update-grub` : raccourci de `grub-mkconfig -o /boot/grub/grub.cfg`.
+- `-o fichier` : (*output*) fichier de configuration à écrire.
+- `grub-install /dev/sda` : remet GRUB sur le **disque** (pas une partition : `sda`, pas `sda1`). Utile après une réparation ou un changement de disque.
+- Sur Red Hat, `sudo grubby --default-kernel` affiche le noyau lancé par défaut, et `sudo grubby --update-kernel=ALL --args="option"` ajoute une option au noyau.
 
 ---
 
