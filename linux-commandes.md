@@ -22,8 +22,8 @@
 **Traitement du texte** : [awk](#awk) · [echo](#echo) · [grep](#grep) · [sed](#sed) · [sort](#sort) · [tee](#tee) · [uniq](#uniq) · [wc](#wc) · [xargs](#xargs)  
 **Archives et compression** : [gzip](#gzip) · [tar](#tar) · [unzip](#unzip) · [zip](#zip)  
 **Utilisateurs, groupes et droits** : [chmod](#chmod) · [chown](#chown) · [groupadd](#groupadd) · [groupdel](#groupdel) · [groupmod](#groupmod) · [id](#id) · [passwd](#passwd) · [sudo](#sudo) · [useradd](#useradd) · [userdel](#userdel) · [usermod](#usermod) · [visudo](#visudo)  
-**Paquets** : [apt](#apt) · [dnf](#dnf)  
-**Disques et stockage** : [blkid](#blkid) · [df](#df) · [du](#du) · [fdisk](#fdisk) · [lsblk](#lsblk) · [mkfs](#mkfs) · [mount](#mount) · [umount](#umount)  
+**Paquets** : [apt](#apt) · [dnf](#dnf) · [dpkg](#dpkg)  
+**Disques et stockage** : [blkid](#blkid) · [df](#df) · [du](#du) · [fdisk](#fdisk) · [lsblk](#lsblk) · [lvm](#lvm) · [mkfs](#mkfs) · [mount](#mount) · [umount](#umount)  
 **Réseau** : [curl](#curl) · [dig](#dig) · [hostnamectl](#hostnamectl) · [ip](#ip) · [nc](#nc) · [nmcli](#nmcli) · [nslookup](#nslookup) · [ping](#ping) · [ss](#ss) · [traceroute](#traceroute) · [wget](#wget)  
 **Accès à distance et transfert** : [rsync](#rsync) · [scp](#scp) · [ssh](#ssh) · [ssh-copy-id](#ssh-copy-id) · [ssh-keygen](#ssh-keygen)  
 **Processus et ressources** : [free](#free) · [htop](#htop) · [kill](#kill) · [lsof](#lsof) · [nohup](#nohup) · [pkill](#pkill) · [ps](#ps) · [top](#top) · [uptime](#uptime)  
@@ -365,6 +365,34 @@ sudo dnf history
 - `provides` : quel paquet fournit ce fichier ou cette commande.
 - `history` : historique des installations (`dnf history undo 5` annule l'opération n° 5).
 - `yum` : l'ancien nom, les options sont les mêmes.
+
+---
+
+## dpkg
+
+Installe et gère les paquets `.deb` un par un (Debian, Ubuntu). C'est l'outil sur lequel `apt` s'appuie.
+
+```bash
+sudo dpkg -i paquet.deb
+sudo apt install -f
+sudo dpkg -r nginx
+sudo dpkg -P nginx
+dpkg -l
+dpkg -l | grep nginx
+dpkg -L nginx
+dpkg -S /usr/sbin/nginx
+dpkg -s nginx
+sudo dpkg --configure -a
+```
+- `-i` : (*install*) installe un fichier `.deb` téléchargé.
+- `apt install -f` : (*fix*) installe les dépendances qui manquent après un `dpkg -i` en erreur.
+- `-r` : (*remove*) désinstalle le paquet (garde sa configuration).
+- `-P` : (*purge*) désinstalle **et** supprime sa configuration.
+- `-l` : (*list*) liste les paquets installés. `ii` au début de la ligne = bien installé.
+- `-L nom` : liste les fichiers installés par ce paquet.
+- `-S /chemin` : (*search*) quel paquet a installé ce fichier.
+- `-s nom` : (*status*) état et version du paquet.
+- `--configure -a` : termine les installations interrompues. Le réflexe quand `apt` dit « dpkg was interrupted ».
 
 ---
 
@@ -859,6 +887,61 @@ sudo lsof -p 1234
 - `/chemin/fichier` : qui utilise ce fichier.
 - `+D dossier` : qui utilise quelque chose dans ce dossier. Pratique quand `umount` dit « target is busy ».
 - `-p 1234` : fichiers ouverts par ce processus.
+
+---
+
+## lvm
+
+Les commandes `pv*`, `vg*` et `lv*` gèrent LVM : on regroupe des disques et on y découpe des volumes qu'on peut agrandir sans arrêter la machine.
+
+**Les 3 étages**
+- **PV** (*Physical Volume*) : un disque ou une partition préparé pour LVM (`/dev/sdb`).
+- **VG** (*Volume Group*) : un « réservoir » qui regroupe un ou plusieurs PV (`vg_data`).
+- **LV** (*Logical Volume*) : un morceau du VG, qu'on formate et qu'on monte comme une partition (`/dev/vg_data/lv_web`).
+
+```
+disques (PV)  ──▶  réservoir (VG)  ──▶  volumes (LV)  ──▶  mkfs + mount
+```
+
+**Les mêmes verbes pour les 3** : on met `pv`, `vg` ou `lv` devant.
+
+| Verbe | Ce qu'il fait | pv | vg | lv |
+|---|---|---|---|---|
+| `create` | crée | `pvcreate` | `vgcreate` | `lvcreate` |
+| `s` | liste courte (un par ligne) | `pvs` | `vgs` | `lvs` |
+| `display` | détails complets | `pvdisplay` | `vgdisplay` | `lvdisplay` |
+| `extend` | agrandit | ‑ | `vgextend` (ajoute un PV) | `lvextend` |
+| `reduce` | réduit | ‑ | `vgreduce` (retire un PV) | `lvreduce` |
+| `resize` | change la taille | `pvresize` (disque agrandi) | ‑ | `lvresize` |
+| `remove` | supprime | `pvremove` | `vgremove` | `lvremove` |
+
+**Déroulé type : nouveau disque `/dev/sdb` → dossier `/data`**
+
+```bash
+sudo pvcreate /dev/sdb
+sudo vgcreate vg_data /dev/sdb
+sudo lvcreate -n lv_web -L 20G vg_data
+sudo mkfs.ext4 /dev/vg_data/lv_web
+sudo mkdir /data
+sudo mount /dev/vg_data/lv_web /data
+```
+- `vgcreate vg_data /dev/sdb` : crée le VG `vg_data` avec ce disque (on peut en mettre plusieurs).
+- `-n lv_web` : (*name*) nom du LV.
+- `-L 20G` : taille fixe. `-l 100%FREE` : toute la place libre du VG.
+- Pour le monter au démarrage : l'ajouter dans `/etc/fstab` (voir `mount`).
+
+**Agrandir un volume**
+
+```bash
+sudo vgs
+sudo lvextend -r -L +10G /dev/vg_data/lv_web
+sudo lvextend -r -l +100%FREE /dev/vg_data/lv_web
+```
+- `vgs` : vérifie d'abord la place libre dans le VG (colonne `VFree`).
+- `-L +10G` : ajoute 10 Go (sans `+` : taille finale).
+- `-r` : (*resizefs*) agrandit aussi le système de fichiers. **Sans lui, la place ajoutée n'est pas visible dans `df -h`.**
+- Plus de place dans le VG ? Ajoute un disque : `sudo pvcreate /dev/sdc` puis `sudo vgextend vg_data /dev/sdc`.
+- Réduire un LV est risqué (perte de données possible, impossible en xfs) : sauvegarde avant.
 
 ---
 
