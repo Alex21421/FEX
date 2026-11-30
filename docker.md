@@ -1,361 +1,349 @@
 # FEX : Docker
 
-> **Thème :** Conteneurisation
-> **En une phrase :** Docker permet d'empaqueter une application avec tout ce dont elle a besoin (code, librairies, config) dans un **conteneur** qui tourne de la même façon partout.
+> **En une phrase :** Docker fait tourner des applications dans des **conteneurs** : des boîtes isolées qui contiennent l'application et tout ce dont elle a besoin. Elle tourne de la même façon sur n'importe quelle machine.
 
 ---
 
-## 1. C'est quoi Docker ?
+## 1. Petite présentation
 
-Docker est un outil qui crée et exécute des **conteneurs** : des environnements isolés et légers dans lesquels tourne une application.
+Le problème que Docker résout : *« Ça marche sur mon PC mais pas sur le serveur. »*
+Avec Docker, on livre l'application **avec son environnement**.
 
-Le problème qu'il résout : *« Ça marche sur ma machine mais pas sur le serveur. »*
-Avec Docker, on livre l'application **avec son environnement**, donc elle se comporte pareil en dev, en test et en prod.
+```
+image  ──docker run──▶  conteneur qui tourne
+```
 
----
+**Vocabulaire**
+- **Image** : le modèle (comme un fichier ISO). Elle ne tourne pas, elle sert à créer des conteneurs.
+- **Conteneur** : une image lancée, l'application qui tourne.
+- **Docker Hub** : le site où on télécharge les images toutes prêtes (nginx, mysql, ubuntu…).
 
-## 2. Les notions clés
+**Conteneur ou VM ?**
 
-| Notion | Explication simple | Analogie |
+| | Conteneur | VM |
 |---|---|---|
-| **Image** | Modèle en lecture seule qui contient l'application et son environnement. | Une recette / un moule |
-| **Conteneur** | Une instance en cours d'exécution d'une image. On peut en lancer plusieurs à partir de la même image. | Le gâteau sorti du moule |
-| **Dockerfile** | Fichier texte qui décrit, étape par étape, comment construire une image. | La recette écrite |
-| **Registry** | Serveur qui stocke et partage des images (ex : Docker Hub, GitLab Registry, GHCR). | Une bibliothèque d'images |
-| **Volume** | Espace de stockage persistant, géré par Docker, qui survit à la suppression du conteneur. | Un disque dur externe |
-| **Réseau** | Réseau virtuel qui permet aux conteneurs de communiquer entre eux (par leur nom). | Un switch virtuel |
-| **Docker Compose** | Outil qui décrit et lance **plusieurs conteneurs** ensemble via un fichier YAML. | Un chef d'orchestre |
+| Contient | L'application seulement | Un OS complet |
+| Démarrage | Quelques secondes | Quelques minutes |
+| Taille | Quelques Mo | Plusieurs Go |
 
-> ⚠️ Un conteneur est **éphémère** : tout ce qui est écrit dedans (hors volume) est perdu quand on le supprime.
+Le conteneur utilise le système (le noyau Linux) de la machine hôte, c'est pour ça qu'il est léger.
 
 ---
 
-## 3. Conteneur vs Machine virtuelle
+## 2. Installation
 
-| | Conteneur (Docker) | Machine virtuelle (VM) |
-|---|---|---|
-| **Ce qu'il embarque** | L'application + ses dépendances | Un OS complet + l'application |
-| **Noyau (kernel)** | Partage celui de la machine hôte | A son propre noyau |
-| **Taille** | Quelques Mo à quelques centaines de Mo | Plusieurs Go |
-| **Démarrage** | En secondes (voire moins) | En minutes |
-| **Isolation** | Bonne (processus isolés) | Très forte (matériel virtualisé) |
-| **Outil qui gère** | Moteur Docker | Hyperviseur (VMware, VirtualBox, Hyper-V…) |
+Sur Debian / Ubuntu, avec le script officiel :
 
-**À retenir :** une VM virtualise **la machine**, un conteneur virtualise **l'OS**. Le conteneur est plus léger et plus rapide, la VM est plus isolée.
-
+```bash
+curl -fsSL https://get.docker.com | sudo sh
 ```
-   VM                          Conteneurs
-┌───────┐ ┌───────┐        ┌──────┐ ┌──────┐ ┌──────┐
-│ App A │ │ App B │        │App A │ │App B │ │App C │
-│ OS    │ │ OS    │        └──────┘ └──────┘ └──────┘
-└───────┘ └───────┘        ┌──────────────────────────┐
-┌─────────────────┐        │      Moteur Docker       │
-│   Hyperviseur   │        ├──────────────────────────┤
-├─────────────────┤        │        OS hôte           │
-│   Matériel      │        ├──────────────────────────┤
-└─────────────────┘        │        Matériel          │
-                           └──────────────────────────┘
+Télécharge le script d'installation de Docker et l'exécute en administrateur.
+- `curl` : télécharge le contenu d'une adresse web.
+- `-fsSL` : `-f` échoue proprement en cas d'erreur, `-s` silencieux, `-S` affiche quand même les erreurs, `-L` suit les redirections.
+- `| sudo sh` : envoie le script téléchargé à `sh`, qui l'exécute avec les droits admin (`sudo`).
+
+```bash
+sudo usermod -aG docker $USER
 ```
+Ajoute ton utilisateur au groupe `docker`, pour ne plus devoir taper `sudo` devant chaque commande Docker.
+- `-aG docker` : `-a` (*append*) ajoute sans retirer tes autres groupes, `-G` indique le groupe.
+- `$USER` : ton nom d'utilisateur.
+- Il faut **se déconnecter et se reconnecter** pour que ce soit pris en compte.
+
+```bash
+sudo systemctl enable --now docker
+```
+Démarre Docker et le lance automatiquement au démarrage de la machine.
+- `enable` : démarrage automatique au boot.
+- `--now` : le démarre aussi tout de suite.
+
+```bash
+docker version
+docker run hello-world
+```
+- `docker version` : vérifie que Docker est installé et que le service répond.
+- `docker run hello-world` : lance un petit conteneur de test qui affiche un message si tout marche.
+
+> 💡 Sur Windows ou Mac : installer **Docker Desktop** depuis docker.com.
 
 ---
 
-## 4. Les commandes essentielles
+## 3. Fichier de conf (daemon.json)
 
-### 4.1 Images
+**Vocabulaire**
+- **Daemon** (`dockerd`) : le service Docker qui tourne en fond et gère les conteneurs.
+- **daemon.json** : son fichier de configuration, dans `/etc/docker/daemon.json` (à créer s'il n'existe pas).
+
+Exemple courant :
+
+```json
+{
+  "data-root": "/data/docker",
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  },
+  "dns": ["8.8.8.8", "1.1.1.1"]
+}
+```
+- `data-root` : où Docker range ses images, conteneurs et volumes (par défaut `/var/lib/docker`). Utile pour les mettre sur un disque plus grand.
+- `log-opts` : limite la taille des logs. Ici 3 fichiers de 10 Mo max par conteneur, pour éviter de remplir le disque.
+- `dns` : serveurs DNS utilisés par les conteneurs.
 
 ```bash
-docker pull nginx:latest
+sudo systemctl restart docker
 ```
-Télécharge l'image `nginx` depuis le registry (Docker Hub par défaut).
-- `nginx` : nom de l'image.
-- `:latest` : le **tag**, c'est-à-dire la version. Si on ne met rien, c'est `latest` par défaut.
+Redémarre le service Docker pour appliquer les changements du fichier.
+⚠️ Ça arrête les conteneurs en cours. Une erreur de syntaxe dans le JSON empêche Docker de démarrer.
 
-```bash
-docker images
-```
-Liste les images présentes sur la machine (nom, tag, ID, taille).
+---
 
-```bash
-docker build -t monapp:1.0 .
-```
-Construit une image à partir d'un Dockerfile.
-- `-t monapp:1.0` : (*tag*) donne un nom (`monapp`) et une version (`1.0`) à l'image.
-- `.` : le **contexte de build**, c'est le dossier envoyé à Docker. Il doit contenir le Dockerfile (ici le dossier courant).
-- Option utile : `-f chemin/Dockerfile` pour utiliser un Dockerfile qui ne s'appelle pas `Dockerfile` ou qui est ailleurs.
+## 4. Conteneur
 
-```bash
-docker rmi monapp:1.0
-```
-(*remove image*) Supprime une image locale. Échoue si un conteneur l'utilise encore.
-
-```bash
-docker tag monapp:1.0 monregistry.com/equipe/monapp:1.0
-docker push monregistry.com/equipe/monapp:1.0
-```
-- `docker tag` : crée un deuxième nom pour la même image, ici avec l'adresse du registry devant.
-- `docker push` : envoie l'image vers le registry (il faut s'être connecté avant avec `docker login monregistry.com`).
-
-### 4.2 Conteneurs
+**Vocabulaire**
+- **Conteneur** : une application qui tourne à partir d'une image. On peut en lancer plusieurs depuis la même image.
+- **Port** : le conteneur est isolé, il faut « ouvrir une porte » entre la machine et le conteneur pour y accéder.
+- Un conteneur est **jetable** : si on le supprime, ce qui a été écrit dedans est perdu (sauf dans un volume, voir partie 6).
 
 ```bash
 docker run -d --name web -p 8080:80 nginx
 ```
-Crée **et** démarre un conteneur à partir de l'image `nginx`.
-- `-d` : (*detached*) lance le conteneur en arrière-plan et rend la main au terminal.
-- `--name web` : donne le nom `web` au conteneur (sinon Docker invente un nom aléatoire).
-- `-p 8080:80` : (*publish*) relie le port **8080 de la machine hôte** au port **80 du conteneur**. On accède donc au site via `http://localhost:8080`. Format : `hôte:conteneur`.
+Crée et démarre un conteneur à partir de l'image `nginx`.
+- `-d` : (*detached*) en arrière-plan, rend la main au terminal.
+- `--name web` : nomme le conteneur `web`.
+- `-p 8080:80` : le port **8080 de la machine** renvoie vers le port **80 du conteneur**. Le site est sur `http://localhost:8080`.
 
-Autres options très courantes de `docker run` :
-- `-e VAR=valeur` : (*env*) définit une variable d'environnement dans le conteneur.
-- `-v monvolume:/chemin` : (*volume*) monte un volume (ou un dossier de l'hôte) dans le conteneur.
-- `--rm` : supprime automatiquement le conteneur quand il s'arrête (pratique pour les tests).
-- `-it` : combinaison de `-i` (*interactive*, garde l'entrée clavier ouverte) et `-t` (*tty*, simule un vrai terminal). Sert à avoir un shell interactif.
-- `--network monreseau` : branche le conteneur sur un réseau Docker précis.
-
-Exemple : ouvrir un shell Ubuntu jetable
-```bash
-docker run --rm -it ubuntu bash
-```
-Lance un conteneur Ubuntu, ouvre `bash` dedans en interactif, et le supprime quand on tape `exit`.
+Autres options utiles :
+- `-e VAR=valeur` : définit une variable d'environnement (ex : un mot de passe de base).
+- `--restart unless-stopped` : redémarre le conteneur tout seul (après un reboot par exemple), sauf si on l'a arrêté à la main.
+- `--rm` : supprime le conteneur dès qu'il s'arrête (pour un test).
 
 ```bash
 docker ps
 docker ps -a
 ```
-- `docker ps` : liste les conteneurs **en cours d'exécution**.
-- `-a` : (*all*) affiche aussi les conteneurs arrêtés.
+Liste les conteneurs qui tournent.
+- `-a` : (*all*) montre aussi les conteneurs arrêtés.
 
 ```bash
 docker stop web
 docker start web
 docker restart web
 ```
-Arrête, redémarre ou relance le conteneur nommé `web` (on peut aussi utiliser son ID).
+Arrête, démarre ou redémarre le conteneur `web`.
 
 ```bash
 docker rm web
-docker rm -f web
 ```
-Supprime le conteneur `web`.
-- `-f` : (*force*) l'arrête d'abord s'il tourne encore, puis le supprime.
+Supprime le conteneur `web` (il doit être arrêté).
+- `-f` : (*force*) l'arrête et le supprime d'un coup.
 
 ```bash
-docker logs -f --tail 100 web
+docker logs -f web
 ```
-Affiche les logs (sortie de l'application) du conteneur.
-- `-f` : (*follow*) suit les logs en direct, comme `tail -f`. `Ctrl+C` pour quitter.
-- `--tail 100` : n'affiche que les 100 dernières lignes.
+Affiche ce que l'application écrit (ses logs). Premier réflexe quand ça ne marche pas.
+- `-f` : (*follow*) suit les logs en direct. `Ctrl+C` pour quitter.
 
 ```bash
-docker exec -it web sh
+docker exec -it web bash
 ```
-Exécute une commande **dans un conteneur déjà lancé**, ici on ouvre un shell `sh` pour aller voir dedans.
-- `-it` : mode interactif avec terminal (voir plus haut).
-- `sh` : la commande lancée (on peut mettre `bash` si l'image le contient).
+Ouvre un terminal **dans** le conteneur qui tourne, pour aller voir dedans. `exit` pour en sortir.
+- `-it` : mode interactif avec un vrai terminal.
+- `bash` : le programme lancé. Si l'image ne l'a pas, mettre `sh`.
+
+---
+
+## 5. Image
+
+**Vocabulaire**
+- **Image** : le modèle qui sert à créer les conteneurs.
+- **Tag** : la version de l'image, après les `:` (ex : `nginx:1.27`). Sans tag, c'est `latest` (la dernière).
+- **Registry** : le serveur qui stocke les images (Docker Hub par défaut).
+- **Dockerfile** : le fichier qui décrit comment fabriquer sa propre image.
 
 ```bash
-docker inspect web
+docker pull nginx:1.27
 ```
-Affiche toutes les infos détaillées du conteneur en JSON (IP, volumes, variables, état…).
+Télécharge l'image `nginx` en version `1.27` depuis Docker Hub.
 
-### 4.3 Volumes
+```bash
+docker images
+```
+Liste les images présentes sur la machine (nom, tag, taille).
+
+```bash
+docker rmi nginx:1.27
+```
+(*remove image*) Supprime l'image. Impossible si un conteneur l'utilise encore.
+
+```bash
+docker image prune -a
+```
+Supprime toutes les images qui ne servent à aucun conteneur, pour libérer de la place. Docker demande confirmation.
+- `-a` : (*all*) toutes les images inutilisées, pas seulement celles sans nom.
+
+**Créer sa propre image** avec un fichier `Dockerfile` :
+
+```dockerfile
+FROM nginx:1.27
+COPY site/ /usr/share/nginx/html/
+```
+- `FROM` : l'image de départ.
+- `COPY` : copie le dossier `site` de la machine dans l'image.
+
+```bash
+docker build -t monsite:1.0 .
+```
+Fabrique l'image à partir du Dockerfile.
+- `-t monsite:1.0` : (*tag*) nom et version de l'image.
+- `.` : le dossier où se trouve le Dockerfile (ici le dossier courant).
+
+---
+
+## 6. Volume
+
+**Vocabulaire**
+- **Volume** : un espace de stockage géré par Docker, qui **survit** à la suppression du conteneur. Indispensable pour les bases de données.
+- **Bind mount** : on monte directement un dossier de la machine dans le conteneur.
 
 ```bash
 docker volume create donnees
 docker volume ls
 docker volume rm donnees
 ```
-- `create` : crée un volume nommé `donnees`.
+- `create` : crée le volume `donnees`.
 - `ls` : liste les volumes.
-- `rm` : supprime le volume (⚠️ les données sont perdues).
+- `rm` : supprime le volume. ⚠️ Les données sont perdues.
 
-Utilisation :
 ```bash
-docker run -d -v donnees:/var/lib/postgresql/data postgres:16
+docker run -d --name db -e MYSQL_ROOT_PASSWORD=secret -v donnees:/var/lib/mysql mysql:8
 ```
-- `-v donnees:/var/lib/postgresql/data` : monte le volume `donnees` dans le dossier où PostgreSQL range ses fichiers. Si on supprime le conteneur, la base reste dans le volume.
+Lance MySQL en gardant la base dans le volume `donnees`.
+- `-e MYSQL_ROOT_PASSWORD=secret` : mot de passe root demandé par l'image MySQL.
+- `-v donnees:/var/lib/mysql` : met le volume `donnees` à l'endroit où MySQL range sa base. Format : `volume:chemin_dans_le_conteneur`.
 
-Variante, monter un dossier de l'hôte (*bind mount*) :
 ```bash
-docker run -d -p 8080:80 -v "$(pwd)/site:/usr/share/nginx/html" nginx
+docker run -d -p 8080:80 -v /home/moi/site:/usr/share/nginx/html nginx
 ```
-- `$(pwd)` : est remplacé par le chemin du dossier courant.
-- Le dossier `site` de la machine est visible dans le conteneur : on modifie les fichiers en local, nginx les sert directement.
+Bind mount : le dossier `/home/moi/site` de la machine est visible dans le conteneur. On modifie les fichiers sur la machine, nginx les affiche directement.
 
-### 4.4 Réseaux
+---
+
+## 7. Réseau
+
+**Vocabulaire**
+- **Réseau Docker** : un réseau virtuel qui relie des conteneurs entre eux.
+- Sur un même réseau créé par nous, les conteneurs se joignent **par leur nom** (pas besoin de l'IP).
+- Par défaut, un conteneur est sur le réseau `bridge` : il a accès à Internet mais ne peut pas joindre les autres par leur nom.
 
 ```bash
 docker network create monreseau
 docker network ls
-docker run -d --name api --network monreseau monapi
-docker run -d --name db  --network monreseau postgres:16
 ```
-- `network create` : crée un réseau virtuel `monreseau`.
-- `network ls` : liste les réseaux.
-- `--network monreseau` : branche le conteneur sur ce réseau.
-
-Sur un même réseau, les conteneurs se joignent **par leur nom** : depuis `api`, la base est accessible à l'adresse `db:5432`.
-
-### 4.5 Ménage
+- `create` : crée le réseau `monreseau`.
+- `ls` : liste les réseaux.
 
 ```bash
-docker system df
-docker system prune
-docker system prune -a --volumes
+docker run -d --name db  --network monreseau -e MYSQL_ROOT_PASSWORD=secret mysql:8
+docker run -d --name app --network monreseau monapp
 ```
-- `system df` : montre la place disque utilisée par Docker (images, conteneurs, volumes).
-- `system prune` : supprime les conteneurs arrêtés, les réseaux inutilisés et les images « orphelines » (sans nom). Docker demande confirmation.
-- `-a` : (*all*) supprime aussi **toutes** les images non utilisées par un conteneur.
-- `--volumes` : supprime aussi les volumes non utilisés. ⚠️ À utiliser en connaissance de cause, les données partent avec.
+Branche les deux conteneurs sur `monreseau`.
+- `--network monreseau` : le réseau à utiliser.
+- Depuis `app`, la base est joignable à l'adresse `db:3306`.
+
+```bash
+docker network inspect monreseau
+```
+Affiche le détail du réseau : quels conteneurs sont dessus et leurs adresses IP.
 
 ---
 
-## 5. Exemple de Dockerfile
+## 8. Compose
 
-Application Node.js simple :
+**Vocabulaire**
+- **Docker Compose** : permet de décrire **plusieurs conteneurs** dans un seul fichier et de tout lancer en une commande.
+- **compose.yaml** (ou `docker-compose.yml`) : ce fichier.
+- **Service** : un conteneur décrit dans le fichier.
 
-```dockerfile
-# 1. Image de base : Node 20 sur Alpine (Linux très léger)
-FROM node:20-alpine
-
-# 2. Dossier de travail dans le conteneur (créé s'il n'existe pas)
-WORKDIR /app
-
-# 3. Copier d'abord les fichiers de dépendances (meilleur cache)
-COPY package*.json ./
-
-# 4. Installer les dépendances
-RUN npm ci --omit=dev
-
-# 5. Copier le reste du code
-COPY . .
-
-# 6. Variable d'environnement par défaut
-ENV PORT=3000
-
-# 7. Documenter le port écouté par l'application
-EXPOSE 3000
-
-# 8. Commande lancée au démarrage du conteneur
-CMD ["node", "server.js"]
-```
-
-| Instruction | Rôle |
-|---|---|
-| `FROM` | Image de départ. Toujours la première ligne. |
-| `WORKDIR` | Dossier courant pour les instructions suivantes. |
-| `COPY` | Copie des fichiers de l'hôte vers l'image. |
-| `RUN` | Exécute une commande **pendant la construction** de l'image. |
-| `ENV` | Définit une variable d'environnement. |
-| `EXPOSE` | Indique le port utilisé (documentation, ne publie rien tout seul : c'est `-p` qui publie). |
-| `CMD` | Commande exécutée **au démarrage** du conteneur. |
-
-**Bonnes pratiques :**
-- Copier `package.json` avant le code : si seul le code change, Docker réutilise le cache de `npm ci` et le build est beaucoup plus rapide.
-- Utiliser des images légères (`alpine`, `slim`) et un tag précis (`node:20-alpine` plutôt que `node:latest`).
-- Ajouter un fichier `.dockerignore` (comme un `.gitignore`) pour ne pas copier `node_modules`, `.git`, `.env`…
-- Ne jamais mettre de mot de passe ou de secret dans le Dockerfile.
-
-Construire et lancer :
-```bash
-docker build -t monapp:1.0 .
-docker run -d --name monapp -p 3000:3000 monapp:1.0
-```
-
----
-
-## 6. Exemple de Docker Compose
-
-Fichier `compose.yaml` (ou `docker-compose.yml`) : une application web + une base PostgreSQL.
+Exemple : un site WordPress + sa base.
 
 ```yaml
 services:
-  app:
-    build: .                     # construit l'image depuis le Dockerfile du dossier
-    ports:
-      - "3000:3000"              # hôte:conteneur
-    environment:
-      DATABASE_URL: postgres://admin:secret@db:5432/mabase
-    depends_on:
-      - db                       # démarre db avant app
-    restart: unless-stopped      # redémarre auto sauf si arrêté à la main
-
   db:
-    image: postgres:16
+    image: mysql:8
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: secret
-      POSTGRES_DB: mabase
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: wordpress
     volumes:
-      - db-data:/var/lib/postgresql/data   # données persistantes
+      - db-data:/var/lib/mysql
+    restart: unless-stopped
+
+  wordpress:
+    image: wordpress:latest
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: root
+      WORDPRESS_DB_PASSWORD: secret
+    depends_on:
+      - db
+    restart: unless-stopped
 
 volumes:
-  db-data:                       # déclaration du volume nommé
+  db-data:
 ```
+- `image` : l'image à utiliser.
+- `ports`, `environment`, `volumes`, `restart` : les mêmes options que `-p`, `-e`, `-v`, `--restart` de `docker run`.
+- `depends_on` : démarre `db` avant `wordpress`.
+- Compose crée tout seul un réseau commun : WordPress joint la base avec le nom `db`.
+- `volumes:` en bas : déclare le volume `db-data`.
 
-Points à noter :
-- Compose crée **automatiquement un réseau** commun : `app` joint la base avec le nom d'hôte `db`.
-- `depends_on` gère l'ordre de démarrage, pas le fait que la base soit réellement prête.
-- En vrai projet, les mots de passe vont dans un fichier `.env`, pas en dur dans le YAML.
-
-Commandes Compose (à lancer dans le dossier du fichier) :
+Commandes à lancer **dans le dossier du fichier** :
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
-Crée et démarre tous les services du fichier.
+Crée et démarre tous les services.
 - `-d` : en arrière-plan.
-- `--build` : reconstruit les images avant de démarrer (utile après une modif du code ou du Dockerfile).
 
 ```bash
 docker compose ps
 ```
-Liste les conteneurs du projet Compose et leur état.
+Liste les conteneurs du projet et leur état.
 
 ```bash
-docker compose logs -f app
+docker compose logs -f
 ```
-Suit en direct (`-f`) les logs du service `app`. Sans nom de service, affiche les logs de tous.
+Affiche les logs de tous les services en direct. Ajouter un nom pour un seul service (`docker compose logs -f db`).
 
 ```bash
-docker compose exec db psql -U admin mabase
+docker compose pull
+docker compose up -d
 ```
-Exécute une commande dans le service `db` : ici on ouvre la console PostgreSQL.
-- `-U admin` : option de `psql` (pas de Docker), elle indique l'utilisateur de connexion.
+Met à jour : télécharge les nouvelles versions des images, puis recrée les conteneurs qui ont changé.
 
 ```bash
 docker compose down
-docker compose down -v
 ```
-- `down` : arrête et supprime les conteneurs et le réseau du projet.
-- `-v` : supprime aussi les volumes. ⚠️ La base de données est effacée.
-
-> 💡 `docker compose` (avec un espace) est la version actuelle intégrée à Docker. L'ancienne commande `docker-compose` (avec un tiret) fonctionne pareil mais n'est plus maintenue.
+Arrête et supprime les conteneurs et le réseau du projet. Les volumes sont gardés.
+- `-v` : supprime aussi les volumes. ⚠️ La base est effacée.
 
 ---
 
-## 7. Usages courants
-
-- **Environnement de dev identique pour toute l'équipe** : un `compose.yaml` dans le projet et `docker compose up` suffit pour tout lancer (app, base, cache…).
-- **Tester un outil sans l'installer** : `docker run --rm -it python:3.12` pour avoir Python, sans rien installer sur sa machine.
-- **Lancer des services d'appui** : base de données, Redis, RabbitMQ… en une commande.
-- **CI/CD** : les pipelines (GitLab CI, GitHub Actions) construisent l'image, lancent les tests dedans, puis la poussent vers un registry.
-- **Déploiement** : la même image testée est déployée en prod (sur un serveur, Kubernetes, un service cloud…).
-- **Microservices** : chaque service dans son conteneur, avec sa propre version de langage et de dépendances.
-
----
-
-## 8. Aide-mémoire
+## 9. Aide-mémoire
 
 | Je veux… | Commande |
 |---|---|
-| Télécharger une image | `docker pull image:tag` |
-| Construire une image | `docker build -t nom:tag .` |
-| Lancer un conteneur | `docker run -d --name nom -p hôte:conteneur image` |
+| Lancer un conteneur | `docker run -d --name nom -p 8080:80 image` |
 | Voir les conteneurs | `docker ps -a` |
 | Voir les logs | `docker logs -f nom` |
-| Entrer dans un conteneur | `docker exec -it nom sh` |
+| Entrer dans un conteneur | `docker exec -it nom bash` |
 | Arrêter / supprimer | `docker stop nom` / `docker rm nom` |
+| Télécharger une image | `docker pull image:tag` |
+| Voir les images | `docker images` |
+| Lister les volumes | `docker volume ls` |
+| Créer un réseau | `docker network create nom` |
 | Lancer un projet Compose | `docker compose up -d` |
 | Arrêter un projet Compose | `docker compose down` |
-| Faire le ménage | `docker system prune` |
