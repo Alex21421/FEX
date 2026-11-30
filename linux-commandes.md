@@ -13,31 +13,23 @@
 
 ---
 
-## Sommaire
+## Sommaire par thème
 
-**A** · [apt](#apt) · [awk](#awk)  
-**B** · [blkid](#blkid)  
-**C** · [cat](#cat) · [cd](#cd) · [chmod](#chmod) · [chown](#chown) · [cp](#cp) · [crontab](#crontab) · [curl](#curl)  
-**D** · [df](#df) · [diff](#diff) · [dig](#dig) · [dmesg](#dmesg) · [dnf](#dnf) · [du](#du)  
-**E** · [echo](#echo)  
-**F** · [fdisk](#fdisk) · [find](#find) · [firewall-cmd](#firewall-cmd) · [free](#free)  
-**G** · [grep](#grep) · [groupadd](#groupadd) · [groupdel](#groupdel) · [groupmod](#groupmod) · [gzip](#gzip)  
-**H** · [head](#head) · [hostnamectl](#hostnamectl) · [htop](#htop)  
-**I** · [id](#id) · [ip](#ip)  
-**J** · [journalctl](#journalctl)  
-**K** · [kill](#kill)  
-**L** · [less](#less) · [ln](#ln) · [ls](#ls) · [lsblk](#lsblk) · [lsof](#lsof)  
-**M** · [man](#man) · [mkdir](#mkdir) · [mkfs](#mkfs) · [mount](#mount) · [mv](#mv)  
-**N** · [nano](#nano) · [nc](#nc) · [nmcli](#nmcli) · [nohup](#nohup) · [nslookup](#nslookup)  
-**P** · [passwd](#passwd) · [ping](#ping) · [pkill](#pkill) · [ps](#ps) · [pwd](#pwd)  
-**R** · [reboot](#reboot) · [rm](#rm) · [rsync](#rsync)  
-**S** · [scp](#scp) · [sed](#sed) · [shutdown](#shutdown) · [sort](#sort) · [ss](#ss) · [ssh](#ssh) · [ssh-copy-id](#ssh-copy-id) · [ssh-keygen](#ssh-keygen) · [sudo](#sudo) · [systemctl](#systemctl)  
-**T** · [tail](#tail) · [tar](#tar) · [tee](#tee) · [timedatectl](#timedatectl) · [top](#top) · [touch](#touch) · [traceroute](#traceroute)  
-**U** · [ufw](#ufw) · [umount](#umount) · [uname](#uname) · [uniq](#uniq) · [unzip](#unzip) · [uptime](#uptime) · [useradd](#useradd) · [userdel](#userdel) · [usermod](#usermod)  
-**V** · [vim](#vim) · [visudo](#visudo)  
-**W** · [wc](#wc) · [wget](#wget) · [which](#which)  
-**X** · [xargs](#xargs)  
-**Z** · [zip](#zip)  
+> Les fiches plus bas sont rangées par ordre alphabétique.
+
+**Fichiers et dossiers** : [cat](#cat) · [cd](#cd) · [cp](#cp) · [diff](#diff) · [find](#find) · [head](#head) · [less](#less) · [ln](#ln) · [ls](#ls) · [mkdir](#mkdir) · [mv](#mv) · [pwd](#pwd) · [rm](#rm) · [tail](#tail) · [touch](#touch) · [which](#which)  
+**Éditeurs de texte** : [nano](#nano) · [vim](#vim)  
+**Traitement du texte** : [awk](#awk) · [echo](#echo) · [grep](#grep) · [sed](#sed) · [sort](#sort) · [tee](#tee) · [uniq](#uniq) · [wc](#wc) · [xargs](#xargs)  
+**Archives et compression** : [gzip](#gzip) · [tar](#tar) · [unzip](#unzip) · [zip](#zip)  
+**Utilisateurs, groupes et droits** : [chmod](#chmod) · [chown](#chown) · [groupadd](#groupadd) · [groupdel](#groupdel) · [groupmod](#groupmod) · [id](#id) · [passwd](#passwd) · [sudo](#sudo) · [useradd](#useradd) · [userdel](#userdel) · [usermod](#usermod) · [visudo](#visudo)  
+**Paquets** : [apt](#apt) · [dnf](#dnf)  
+**Disques et stockage** : [blkid](#blkid) · [df](#df) · [du](#du) · [fdisk](#fdisk) · [lsblk](#lsblk) · [mkfs](#mkfs) · [mount](#mount) · [umount](#umount)  
+**Réseau** : [curl](#curl) · [dig](#dig) · [hostnamectl](#hostnamectl) · [ip](#ip) · [nc](#nc) · [nmcli](#nmcli) · [nslookup](#nslookup) · [ping](#ping) · [ss](#ss) · [traceroute](#traceroute) · [wget](#wget)  
+**Accès à distance et transfert** : [rsync](#rsync) · [scp](#scp) · [ssh](#ssh) · [ssh-copy-id](#ssh-copy-id) · [ssh-keygen](#ssh-keygen)  
+**Processus et ressources** : [free](#free) · [htop](#htop) · [kill](#kill) · [lsof](#lsof) · [nohup](#nohup) · [pkill](#pkill) · [ps](#ps) · [top](#top) · [uptime](#uptime)  
+**Services, logs et système** : [crontab](#crontab) · [dmesg](#dmesg) · [journalctl](#journalctl) · [reboot](#reboot) · [shutdown](#shutdown) · [systemctl](#systemctl) · [timedatectl](#timedatectl) · [uname](#uname)  
+**Sécurité et pare-feu** : [firewall-cmd](#firewall-cmd) · [ufw](#ufw)  
+**Aide** : [man](#man)  
 
 ---
 
@@ -1969,7 +1961,7 @@ zip -9 -r archive.zip dossier/
 <!--
 POUR AJOUTER UNE COMMANDE :
 1. Copier le bloc modèle ci-dessous à sa place dans l'ordre alphabétique.
-2. Ajouter le lien dans le Sommaire (en haut), sur la ligne de sa lettre, lui aussi dans l'ordre.
+2. Ajouter le lien dans le Sommaire (en haut), dans la ligne de son thème, lui aussi dans l'ordre.
 
 ## nom
 
