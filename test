@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Convertit tous les fichiers .odt d'un dossier en Markdown (.md)
+# dans un sous-dossier, avec les images extraites à côté.
+#
+# Usage : ./odt2md.sh [dossier_source] [dossier_destination]
+#   dossier_source      : où sont les .odt (par défaut : dossier courant)
+#   dossier_destination : où écrire les .md (par défaut : <source>/markdown)
+
+set -uo pipefail
+
+SRC="${1:-.}"
+DEST="${2:-$SRC/markdown}"
+
+# Vérifier que pandoc est installé
+if ! command -v pandoc >/dev/null 2>&1; then
+    echo "pandoc n'est pas installé. Installe-le avec : sudo apt install pandoc" >&2
+    exit 1
+fi
+
+mkdir -p "$DEST"
+SRC_ABS="$(realpath "$SRC")"
+DEST_ABS="$(realpath "$DEST")"
+
+shopt -s nullglob          # si aucun .odt, la boucle ne tourne pas
+ok=0
+erreurs=0
+
+for fichier in "$SRC_ABS"/*.odt; do
+    nom="$(basename "$fichier" .odt)"
+
+    # On se place dans le dossier de destination pour que les liens
+    # vers les images soient relatifs (media/<nom>/...)
+    if (cd "$DEST_ABS" && pandoc "$fichier" \
+            --from odt --to gfm-raw_html --wrap=none \
+            --extract-media="media/$nom" \
+            --output "$nom.md"); then
+        echo "OK      $nom.md"
+        ok=$((ok + 1))
+    else
+        echo "ERREUR  $nom.odt" >&2
+        erreurs=$((erreurs + 1))
+    fi
+done
+
+echo "----"
+echo "$ok fichier(s) converti(s), $erreurs erreur(s) -> $DEST_ABS"
