@@ -1,6 +1,9 @@
-#!/usr/bin/env bash
+
+#!/bin/bash
 # Convertit tous les fichiers .odt d'un dossier en Markdown (.md)
 # dans un sous-dossier, avec les images extraites à côté.
+#
+# Prévu pour Debian 13 (Trixie). Dépendance : pandoc (sudo apt install pandoc)
 #
 # Usage : ./odt2md.sh [dossier_source] [dossier_destination]
 #   dossier_source      : où sont les .odt (par défaut : dossier courant)
@@ -27,12 +30,15 @@ erreurs=0
 
 for fichier in "$SRC_ABS"/*.odt; do
     nom="$(basename "$fichier" .odt)"
+    # Nom de dossier d'images sans espaces ni caractères spéciaux,
+    # sinon les liens Markdown vers les images peuvent casser
+    dossier_img="$(printf '%s' "$nom" | tr -c 'A-Za-z0-9._-' '_')"
 
     # On se place dans le dossier de destination pour que les liens
     # vers les images soient relatifs (media/<nom>/...)
     if (cd "$DEST_ABS" && pandoc "$fichier" \
             --from odt --to gfm-raw_html --wrap=none \
-            --extract-media="media/$nom" \
+            --extract-media="media/$dossier_img" \
             --output "$nom.md"); then
         echo "OK      $nom.md"
         ok=$((ok + 1))
