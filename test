@@ -1,13 +1,18 @@
-
 #!/bin/bash
-# Convertit tous les fichiers .odt d'un dossier en Markdown (.md)
-# dans un sous-dossier, avec les images extraites à côté.
+# Convertit tous les fichiers .odt d'un dossier en Markdown (.md).
+# Chaque fiche a son propre sous-dossier, avec ses images juste à côté
+# du .md : les liens contiennent seulement le nom de l'image.
 #
 # Prévu pour Debian 13 (Trixie). Dépendance : pandoc (sudo apt install pandoc)
 #
 # Usage : ./odt2md.sh [dossier_source] [dossier_destination]
 #   dossier_source      : où sont les .odt (par défaut : dossier courant)
-#   dossier_destination : où écrire les .md (par défaut : <source>/markdown)
+#   dossier_destination : où écrire les fiches (par défaut : <source>/markdown)
+#
+# Résultat, pour « Fiche Docker.odt » :
+#   markdown/Fiche_Docker/Fiche Docker.md
+#   markdown/Fiche_Docker/10000000000000780000003C23BCEA8E.png
+#   (lien dans le .md : ![](10000000000000780000003C23BCEA8E.png))
 
 set -uo pipefail
 
@@ -30,17 +35,30 @@ erreurs=0
 
 for fichier in "$SRC_ABS"/*.odt; do
     nom="$(basename "$fichier" .odt)"
-    # Nom de dossier d'images sans espaces ni caractères spéciaux,
-    # sinon les liens Markdown vers les images peuvent casser
-    dossier_img="$(printf '%s' "$nom" | tr -c 'A-Za-z0-9._-' '_')"
+    # Dossier de la fiche, sans espaces ni caractères spéciaux
+    dossier="$(printf '%s' "$nom" | tr -c 'A-Za-z0-9._-' '_')"
+    cible="$DEST_ABS/$dossier"
+    tmp="_extraction_images"
+    mkdir -p "$cible"
 
-    # On se place dans le dossier de destination pour que les liens
-    # vers les images soient relatifs (media/<nom>/...)
-    if (cd "$DEST_ABS" && pandoc "$fichier" \
+    if (cd "$cible" && pandoc "$fichier" \
             --from odt --to gfm-raw_html --wrap=none \
-            --extract-media="media/$dossier_img" \
+            --extract-media="$tmp" \
             --output "$nom.md"); then
-        echo "OK      $nom.md"
+
+        # Remonter chaque image à côté du .md et raccourcir son lien
+        # (ex. _extraction_images/Pictures/abc.png -> abc.png)
+        if [ -d "$cible/$tmp" ]; then
+            while IFS= read -r -d '' image; do
+                chemin="${image#"$cible"/}"          # chemin relatif au .md
+                nom_image="$(basename "$image")"
+                mv -f "$image" "$cible/$nom_image"
+                sed -i "s|]($chemin)|]($nom_image)|g" "$cible/$nom.md"
+            done < <(find "$cible/$tmp" -type f -print0)
+            rm -rf "${cible:?}/$tmp"
+        fi
+
+        echo "OK      $dossier/$nom.md"
         ok=$((ok + 1))
     else
         echo "ERREUR  $nom.odt" >&2
