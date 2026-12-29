@@ -2,8 +2,8 @@
 # Convertit tous les fichiers .odt d'un dossier en Markdown (.md),
 # prêt à être déposé dans un collectif Nextcloud (application Collectifs).
 #
-# Les .md sont créés à la racine du dossier de destination, et leurs images
-# sont rangées dans un dossier CACHÉ (.images), un sous-dossier par fiche.
+# Les .md sont créés à la racine du dossier de destination, et toutes leurs
+# images sont rangées dans un seul dossier CACHÉ (.images), sans sous-dossier.
 # Le dossier caché n'apparaît ni dans Collectifs ni dans Fichiers
 # (sauf si « Afficher les fichiers cachés » est activé).
 #
@@ -15,8 +15,8 @@
 #
 # Résultat, pour « Fiche Docker.odt » :
 #   markdown/Fiche Docker.md
-#   markdown/.images/Fiche_Docker/10000000000000780000003C23BCEA8E.png
-#   (lien dans le .md : ![](.images/Fiche_Docker/10000000000000780000003C23BCEA8E.png))
+#   markdown/.images/10000000000000780000003C23BCEA8E.png
+#   (lien dans le .md : ![](.images/10000000000000780000003C23BCEA8E.png))
 
 set -uo pipefail
 
@@ -40,9 +40,8 @@ erreurs=0
 
 for fichier in "$SRC_ABS"/*.odt; do
     nom="$(basename "$fichier" .odt)"
-    # Sous-dossier d'images de la fiche, sans espaces ni caractères spéciaux
+    # Dossier temporaire d'extraction, sans espaces ni caractères spéciaux
     dossier="$(printf '%s' "$nom" | tr -c 'A-Za-z0-9._-' '_')"
-    dossier_img="$IMAGES/$dossier"
     tmp="$IMAGES/_extraction_$dossier"
 
     if (cd "$DEST_ABS" && pandoc "$fichier" \
@@ -50,15 +49,22 @@ for fichier in "$SRC_ABS"/*.odt; do
             --extract-media="$tmp" \
             --output "$nom.md"); then
 
-        # Ranger chaque image dans .images/<fiche>/ et raccourcir son lien
-        # (ex. .images/_extraction_X/Pictures/abc.png -> .images/X/abc.png)
+        # Ranger chaque image directement dans .images/ et raccourcir son lien
+        # (ex. .images/_extraction_X/Pictures/abc.png -> .images/abc.png)
         if [ -d "$DEST_ABS/$tmp" ]; then
-            mkdir -p "$DEST_ABS/$dossier_img"
             while IFS= read -r -d '' image; do
                 chemin="${image#"$DEST_ABS"/}"        # chemin relatif au .md
                 nom_image="$(basename "$image")"
-                mv -f "$image" "$DEST_ABS/$dossier_img/$nom_image"
-                sed -i "s|]($chemin)|]($dossier_img/$nom_image)|g" "$DEST_ABS/$nom.md"
+
+                # Si une image différente porte déjà ce nom, ajouter un suffixe
+                base="${nom_image%.*}"; ext="${nom_image##*.}"; n=1
+                while [ -e "$DEST_ABS/$IMAGES/$nom_image" ] && \
+                      ! cmp -s "$image" "$DEST_ABS/$IMAGES/$nom_image"; do
+                    nom_image="${base}_$n.$ext"; n=$((n + 1))
+                done
+
+                mv -f "$image" "$DEST_ABS/$IMAGES/$nom_image"
+                sed -i "s|]($chemin)|]($IMAGES/$nom_image)|g" "$DEST_ABS/$nom.md"
             done < <(find "$DEST_ABS/$tmp" -type f -print0)
             rm -rf "${DEST_ABS:?}/$tmp"
         fi
