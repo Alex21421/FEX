@@ -100,3 +100,6 @@ echo "----"
 echo "$ok fichier(s) converti(s), $erreurs erreur(s)"
 echo "Fiches : $DEST_MD"
 echo "Images : $DEST_IMAGES"
+
+
+mysql -u nextcloud -p nextcloud -e "SELECT c.id AS numero, ci.name AS collectif FROM oc_collectives c JOIN oc_circles_circle ci ON ci.unique_id = c.circle_unique_id ORDER BY c.id;"
