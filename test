@@ -1,105 +1,161 @@
 #!/bin/bash
-# Convertit tous les fichiers .odt d'un dossier en Markdown (.md).
-# Toutes les images vont dans un seul dossier (par défaut caché : .images),
-# et les liens des .md pointent vers ce dossier.
+# Convertit les .odt du dossier courant en pages d'un collectif Nextcloud,
+# avec leurs images ajoutées en PIÈCES JOINTES des pages
+# (dossiers .attachments.<id> gérés par Nextcloud lui-même).
 #
-# Prévu pour Debian 13 (Trixie). Dépendance : pandoc (sudo apt install pandoc)
+# À lancer sur le serveur Nextcloud (installation sans Docker), en root :
+#   cd /chemin/des/odt
+#   sudo /chemin/vers/odt2collectif.sh            -> conversion + import
+#   sudo /chemin/vers/odt2collectif.sh --liste    -> affiche les collectifs et leur numéro
 #
-# Usage : se placer dans le dossier qui contient les .odt, puis lancer
-#         /chemin/vers/odt2md.sh
-#         (ou ./odt2md.sh si le script est dans ce même dossier)
+# Prévu pour Debian 13 (Trixie). Dépendances : pandoc, client mariadb/mysql
+#   sudo apt install pandoc mariadb-client
 
 # =========================== À PERSONNALISER ===========================
 
-# Dossier où se trouvent les .odt à convertir :
-# le dossier depuis lequel le script est lancé
+# Dossier d'installation de Nextcloud
+NEXTCLOUD_DIR="/var/www/html/nextcloud"
+
+# Utilisateur du serveur web (propriétaire de config/config.php)
+WEB_USER="www-data"
+
+# Numéro du collectif cible (voir : sudo ./odt2collectif.sh --liste)
+COLLECTIF_ID="3"
+
+# Identifiant Nextcloud qui sera l'auteur des pages
+NC_USER="admin"
+
+# Dossier des .odt : le dossier depuis lequel le script est lancé
 SOURCE="$PWD"
 
-# Dossier où écrire les .md
-# Exemple pour un collectif synchronisé par le client Nextcloud :
-#   DEST_MD="$HOME/Nextcloud/.Collectifs/Mon collectif"
-DEST_MD="$SOURCE/markdown"
+# 1 = après import, ranger les .odt traités dans un sous-dossier
+#     (évite de créer des pages en double au prochain lancement)
+RANGER_ODT=1
+DOSSIER_TRAITES="$SOURCE/importes"
 
-# Dossier où ranger les images
-# Par défaut : un dossier caché « .images » à côté des .md
-DEST_IMAGES="$DEST_MD/.images"
+# 1 = convertir seulement, sans rien importer (pour tester)
+#     Les .md et images sont alors laissés dans $SOURCE/apercu
+ESSAI=0
 
 # =======================================================================
 
 set -uo pipefail
 
-# Vérifier que pandoc est installé
+occ() {
+    sudo -u "$WEB_USER" php "$NEXTCLOUD_DIR/occ" "$@"
+}
+
+# ---------- Vérifications ----------
+if [ "$EUID" -ne 0 ]; then
+    echo "À lancer en root : sudo $0" >&2
+    exit 1
+fi
 if ! command -v pandoc >/dev/null 2>&1; then
-    echo "pandoc n'est pas installé. Installe-le avec : sudo apt install pandoc" >&2
+    echo "pandoc n'est pas installé : sudo apt install pandoc" >&2
+    exit 1
+fi
+if [ ! -f "$NEXTCLOUD_DIR/occ" ]; then
+    echo "occ introuvable dans $NEXTCLOUD_DIR (vérifie NEXTCLOUD_DIR)" >&2
     exit 1
 fi
 
-if [ ! -d "$SOURCE" ]; then
-    echo "Dossier source introuvable : $SOURCE" >&2
-    exit 1
+# ---------- Mode --liste : afficher les collectifs ----------
+if [ "${1:-}" = "--liste" ]; then
+    if ! command -v mysql >/dev/null 2>&1; then
+        echo "Client SQL absent : sudo apt install mariadb-client" >&2
+        exit 1
+    fi
+    DB_NAME="$(occ config:system:get dbname)"
+    DB_USER="$(occ config:system:get dbuser)"
+    DB_PASS="$(occ config:system:get dbpassword)"
+    DB_HOST="$(occ config:system:get dbhost)"
+    PREFIX="$(occ config:system:get dbtableprefix)"
+    MYSQL_PWD="$DB_PASS" mysql -h "${DB_HOST%%:*}" -u "$DB_USER" "$DB_NAME" -e \
+        "SELECT c.id AS numero, ci.name AS collectif
+         FROM ${PREFIX}collectives c
+         JOIN ${PREFIX}circles_circle ci ON ci.unique_id = c.circle_unique_id
+         ORDER BY c.id;"
+    exit $?
 fi
 
-mkdir -p "$DEST_MD" "$DEST_IMAGES"
-SOURCE="$(realpath "$SOURCE")"
-DEST_MD="$(realpath "$DEST_MD")"
-DEST_IMAGES="$(realpath "$DEST_IMAGES")"
-
-# Chemin des images vu depuis le dossier des .md (utilisé dans les liens)
-LIEN_IMAGES="$(realpath --relative-to="$DEST_MD" "$DEST_IMAGES")"
-
-# Tout le travail intermédiaire se fait dans /tmp : rien de temporaire
-# n'apparaît dans les dossiers de destination. Nettoyage automatique
-# à la fin du script, même en cas d'erreur ou de Ctrl+C.
+# ---------- Dossier de travail temporaire ----------
+# Lisible par l'utilisateur web (occ tourne avec lui), supprimé à la fin
 TRAVAIL="$(mktemp -d)"
 trap 'rm -rf "$TRAVAIL"' EXIT
+IMPORT="$TRAVAIL/import"
+mkdir -p "$IMPORT"
 
-shopt -s nullglob          # si aucun .odt, la boucle ne tourne pas
-ok=0
-erreurs=0
+shopt -s nullglob
+odts=("$SOURCE"/*.odt)
+if [ ${#odts[@]} -eq 0 ]; then
+    echo "Aucun .odt dans $SOURCE"
+    exit 0
+fi
 
-for fichier in "$SOURCE"/*.odt; do
+# ---------- 1. Conversion .odt -> .md ----------
+# Chaque .md et ses images sont mis dans le même dossier ;
+# les liens contiennent seulement le nom de l'image.
+ok=0; erreurs=0; convertis=()
+
+for fichier in "${odts[@]}"; do
     nom="$(basename "$fichier" .odt)"
-    md_tmp="$TRAVAIL/$nom.md"
-    media_tmp="$TRAVAIL/media"
-    rm -rf "$media_tmp"
+    media="$TRAVAIL/media"
+    rm -rf "$media"
 
-    if ! pandoc "$fichier" \
-            --from odt --to gfm-raw_html --wrap=none \
-            --extract-media="$media_tmp" \
-            --output "$md_tmp"; then
-        echo "ERREUR  $nom.odt" >&2
+    if ! pandoc "$fichier" --from odt --to gfm-raw_html --wrap=none \
+            --extract-media="$media" --output "$IMPORT/$nom.md"; then
+        echo "ERREUR conversion  $nom.odt" >&2
         erreurs=$((erreurs + 1))
         continue
     fi
 
-    # Ranger chaque image dans DEST_IMAGES et corriger son lien
-    if [ -d "$media_tmp" ]; then
+    if [ -d "$media" ]; then
         while IFS= read -r -d '' image; do
             nom_image="$(basename "$image")"
-
-            # Si une image différente porte déjà ce nom, ajouter un suffixe
             base="${nom_image%.*}"; ext="${nom_image##*.}"; n=1
-            while [ -e "$DEST_IMAGES/$nom_image" ] && \
-                  ! cmp -s "$image" "$DEST_IMAGES/$nom_image"; do
+            while [ -e "$IMPORT/$nom_image" ] && ! cmp -s "$image" "$IMPORT/$nom_image"; do
                 nom_image="${base}_$n.$ext"; n=$((n + 1))
             done
-
-            cp -f "$image" "$DEST_IMAGES/$nom_image"
-            # Le .md temporaire est dans /tmp : sed -i n'y laisse rien de visible
-            sed -i "s|]($image)|]($LIEN_IMAGES/$nom_image)|g" "$md_tmp"
-        done < <(find "$media_tmp" -type f -print0)
+            cp -f "$image" "$IMPORT/$nom_image"
+            sed -i "s|]($image)|]($nom_image)|g" "$IMPORT/$nom.md"
+        done < <(find "$media" -type f -print0)
     fi
 
-    # Écrire la fiche terminée dans sa destination
-    cat "$md_tmp" > "$DEST_MD/$nom.md"
-    echo "OK      $nom.md"
+    echo "Converti           $nom.md"
+    convertis+=("$fichier")
     ok=$((ok + 1))
 done
 
+[ "$ok" -eq 0 ] && { echo "Aucune fiche convertie."; exit 1; }
+
+# ---------- Mode essai : on s'arrête là ----------
+if [ "$ESSAI" -eq 1 ]; then
+    rm -rf "$SOURCE/apercu"
+    cp -r "$IMPORT" "$SOURCE/apercu"
+    echo "----"
+    echo "ESSAI : $ok fiche(s) convertie(s), rien importé. Résultat dans : $SOURCE/apercu"
+    exit 0
+fi
+
+# ---------- 2. Import dans le collectif ----------
+chmod 755 "$TRAVAIL"
+chown -R "$WEB_USER:$WEB_USER" "$IMPORT"
+
 echo "----"
-echo "$ok fichier(s) converti(s), $erreurs erreur(s)"
-echo "Fiches : $DEST_MD"
-echo "Images : $DEST_IMAGES"
+echo "Import de $ok fiche(s) dans le collectif n°$COLLECTIF_ID ..."
+if ! occ collectives:import:markdown -c "$COLLECTIF_ID" -u "$NC_USER" "$IMPORT"; then
+    echo "ERREUR pendant l'import : les .odt ne sont pas déplacés." >&2
+    exit 1
+fi
 
+# ---------- 3. Ranger les .odt importés ----------
+if [ "$RANGER_ODT" -eq 1 ]; then
+    mkdir -p "$DOSSIER_TRAITES"
+    for fichier in "${convertis[@]}"; do
+        mv -n "$fichier" "$DOSSIER_TRAITES/"
+    done
+    echo ".odt importés rangés dans : $DOSSIER_TRAITES"
+fi
 
-mysql -u nextcloud -p nextcloud -e "SELECT c.id AS numero, ci.name AS collectif FROM oc_collectives c JOIN oc_circles_circle ci ON ci.unique_id = c.circle_unique_id ORDER BY c.id;"
+echo "----"
+echo "$ok fiche(s) importée(s), $erreurs erreur(s) de conversion."
